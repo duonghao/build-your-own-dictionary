@@ -1,0 +1,32 @@
+monorepo_root = true
+
+[monorepo]
+config_roots = ["apps/web", "apps/server"]
+
+[tools]
+hk = "latest"
+
+[tasks.dev]
+description = "Run web and server together (in parallel)"
+depends = ["//apps/web:dev", "//apps/server:dev"]
+
+[tasks.fmt]
+description = "Format everything (in parallel)"
+depends = ["//apps/web:fmt", "//apps/server:fmt"]
+
+[tasks."fmt:check"]
+description = "Check formatting everywhere (in parallel)"
+depends = ["//apps/web:fmt:check", "//apps/server:fmt:check"]
+
+[tasks.lint]
+description = "Lint everything (in parallel)"
+depends = ["//apps/web:lint", "//apps/server:lint"]
+
+# --- Git hooks ---
+
+[tasks."hooks:install"]
+description = "Install git hooks via hk"
+run = "hk install --mise"
+
+[tasks.pre-commit]
+run = "hk run pre-commit"

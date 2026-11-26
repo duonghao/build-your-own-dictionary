@@ -1,0 +1,28 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+
+local webGlob = List("apps/web/**/*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc,css,md,html,yaml,yml}")
+local serverGlob = List("apps/server/**/*.go", "apps/server/go.mod")
+
+steps {
+    ["web-fmt"] {
+        glob = webGlob
+        check = "mise run //apps/web:fmt:check"
+        fix = "mise run //apps/web:fmt"
+    }
+    ["web-lint"] {
+        depends = List("web-fmt")
+        glob = webGlob
+        check = "mise run //apps/web:lint"
+        fix = "mise run //apps/web:lint:fix"
+    }
+    ["server-fmt"] {
+        glob = serverGlob
+        check = "mise run //apps/server:fmt:check"
+        fix = "mise run //apps/server:fmt"
+    }
+    ["server-vet"] {
+        depends = List("server-fmt")
+        glob = serverGlob
+        check = "mise run //apps/server:lint"
+    }
+}

@@ -1,0 +1,21 @@
+{
+  "makefile.configureOnOpen": false,
+  "[toml]": {
+    "editor.defaultFormatter": "hverlin.mise-vscode",
+    "editor.formatOnSave": true
+  },
+  // apps/web
+  "oxc.path.oxfmt": "${workspaceFolder}/apps/web/node_modules/.bin/oxfmt",
+  "oxc.path.oxlint": "${workspaceFolder}/apps/web/node_modules/.bin/oxlint",
+  "oxc.fmt.configPath": "apps/web/.oxfmtrc.json",
+  "oxc.configPath": "apps/web/.oxlintrc.json",
+  "[typescript][typescriptreact][javascript][javascriptreact][json][jsonc][css][html][yaml][markdown]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": true
+  },
+  // apps/server
+  "[go]": {
+    "editor.defaultFormatter": "golang.go",
+    "editor.formatOnSave": true
+  }
+}

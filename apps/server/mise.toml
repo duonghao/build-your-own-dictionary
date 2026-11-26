@@ -1,0 +1,19 @@
+[tools]
+go = "1.27.4"
+air = "1.67.4"
+
+[tasks.dev]
+description = "Run the Go backend with hot reload"
+run = "air"
+
+[tasks.fmt]
+description = "Format the Go backend"
+run = "gofmt -w ."
+
+[tasks."fmt:check"]
+description = "Check Go formatting"
+run = 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
+
+[tasks.lint]
+description = "Lint the Go backend"
+run = "go vet ./..."
