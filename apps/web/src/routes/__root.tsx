@@ -43,7 +43,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <div className="min-h-dvh flex flex-col">{children}</div>
         <TanStackDevtools
           config={{
             position: "bottom-right",
