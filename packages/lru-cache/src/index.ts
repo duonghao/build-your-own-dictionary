@@ -1,5 +1,6 @@
-import { fail, success } from "../result";
-import type { StandardSchemaV1 } from "../standard-schema";
+import { fail, success } from "./result";
+import type { StandardSchemaV1 } from "./standard-schema";
+import { storage as webStorage } from "./web-storage/storage";
 
 export type LRUCacheStorageAdapter<T> = {
   commit: (value: [string, T][]) => void;
@@ -161,4 +162,56 @@ export const deserialize = <T>(
   }
 
   return success(entries);
+};
+
+const [localStorage, localStorageError] = webStorage("localStorage");
+export const createLRUCacheLocalStorageAdapter: <T>({
+  storageKey,
+  valueSchema,
+}: {
+  storageKey: string;
+  valueSchema: StandardSchemaV1<unknown, T>;
+}) => LRUCacheStorageAdapter<T> = ({ valueSchema, storageKey }) => {
+  return {
+    read: () => {
+      if (localStorageError) return [];
+
+      const [value, error] = deserialize(localStorage.get(storageKey), valueSchema);
+
+      if (error) return [];
+
+      return value;
+    },
+    commit: (value) => {
+      if (localStorageError) return;
+
+      const [serialisedValue, serialisedValueError] = serialise(value);
+
+      if (serialisedValueError) {
+        return;
+      }
+
+      const [, error] = localStorage.set(storageKey, serialisedValue);
+
+      if (error) {
+        return;
+      }
+    },
+    subscribe: (onExternalChange) => {
+      const callback = (event: StorageEvent) => {
+        // event fires for localStorage and sessionStorage
+        if (event.storageArea !== window.localStorage) return;
+
+        if (event.key === storageKey) onExternalChange();
+        // localStorage.clear call fires event
+        if (event.key === null) onExternalChange();
+      };
+
+      window.addEventListener("storage", callback);
+
+      return () => {
+        window.removeEventListener("storage", callback);
+      };
+    },
+  };
 };
