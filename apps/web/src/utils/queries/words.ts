@@ -10,6 +10,8 @@ export const getWordsQueryOptions = (word: string) =>
         method: "GET",
       });
       if (!response.ok) {
+        if (response.status === 404) return null;
+
         throw new Error(`Failed to fetch word: ${response.status}`);
       }
       const json = (await response.json()) as Word;
