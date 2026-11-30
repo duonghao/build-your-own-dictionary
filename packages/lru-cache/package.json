@@ -5,7 +5,12 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "scripts": {},
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
   "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
 }
