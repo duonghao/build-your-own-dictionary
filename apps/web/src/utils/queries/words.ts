@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { API_BASE } from "../api/base";
 import type { Word } from "../api/types";
 
@@ -19,3 +19,19 @@ export const getWordsQueryOptions = (word: string) =>
       return json;
     },
   });
+
+export const postWordQueryOptions = mutationOptions({
+  mutationKey: ["words", "post"],
+  mutationFn: async ({ word }: { word: string }) => {
+    const response = await fetch(`${API_BASE}/api/words`, {
+      method: "POST",
+      body: JSON.stringify({
+        word,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to post word: ${response.status}`);
+    }
+  },
+});
