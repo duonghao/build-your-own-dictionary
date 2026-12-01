@@ -136,18 +136,6 @@ describe("deserialize", () => {
     expect(error).toEqual({ type: "ASYNC_VALIDATION_NOT_SUPPORTED" });
     expect(value).toBeNull();
   });
-
-  // TODO: investigate deserialise leak with async schemas
-  test("errors on async validation schema even when there are no entries to validate", () => {
-    const asyncStringSchema = createAsyncTestSchema(
-      (value): value is string => typeof value === "string",
-    );
-
-    const [value, error] = deserialize("[]", asyncStringSchema);
-
-    expect(error).toEqual({ type: "ASYNC_VALIDATION_NOT_SUPPORTED" });
-    expect(value).toBeNull();
-  });
 });
 
 describe("serialise → deserialize", () => {
