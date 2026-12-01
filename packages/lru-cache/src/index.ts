@@ -164,7 +164,6 @@ export const deserialize = <T>(
   return success(entries);
 };
 
-const [localStorage, localStorageError] = webStorage("localStorage");
 export const createLRUCacheLocalStorageAdapter: <T>({
   storageKey,
   valueSchema,
@@ -172,6 +171,8 @@ export const createLRUCacheLocalStorageAdapter: <T>({
   storageKey: string;
   valueSchema: StandardSchemaV1<unknown, T>;
 }) => LRUCacheStorageAdapter<T> = ({ valueSchema, storageKey }) => {
+  const [localStorage, localStorageError] = webStorage("localStorage");
+
   return {
     read: () => {
       if (localStorageError) return [];
