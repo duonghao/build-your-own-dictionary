@@ -23,6 +23,12 @@ export const getWordsQueryOptions = (word: string) =>
 export const postWordQueryOptions = mutationOptions({
   mutationKey: ["words", "post"],
   mutationFn: async ({ word }: { word: string }) => {
+    const wait = () =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve(null), 2000);
+      });
+
+    await wait();
     const response = await fetch(`${API_BASE}/api/words`, {
       method: "POST",
       body: JSON.stringify({
