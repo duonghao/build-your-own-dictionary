@@ -40,6 +40,7 @@ func (s *Store) handleGetWord(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(word); err != nil {
 		log.Printf("encode word %q: %v", word.Word, err)
 	}
@@ -65,7 +66,7 @@ func (s *Store) handlePostWord(w http.ResponseWriter, r *http.Request) {
 			Message string `json:"message"`
 		}
 
-		w.WriteHeader(409)
+		w.WriteHeader(http.StatusConflict)
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(Error{"conflict", "word already exists"}); err != nil {
 			log.Printf("encode error: %v", err)
@@ -109,7 +110,7 @@ func (s *Store) handlePatchWord(w http.ResponseWriter, r *http.Request) {
 	_, exists := s.words[v.Word]
 
 	if exists {
-		w.WriteHeader(409)
+		w.WriteHeader(http.StatusConflict)
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(Error{"conflict", "word already exists"}); err != nil {
 			log.Printf("encode error: %v", err)
