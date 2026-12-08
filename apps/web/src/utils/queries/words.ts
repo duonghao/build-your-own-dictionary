@@ -2,9 +2,11 @@ import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { API_BASE } from "../api/base";
 import type { Word } from "../api/types";
 
-export const getWordsQueryOptions = (word: string) =>
+const createWordQueryKey = (word: string) => ["words", word];
+
+export const getWordQueryOptions = (word: string) =>
   queryOptions({
-    queryKey: ["word", word],
+    queryKey: createWordQueryKey(word),
     queryFn: async () => {
       const response = await fetch(`${API_BASE}/api/words/${encodeURIComponent(word)}`, {
         method: "GET",
@@ -22,22 +24,51 @@ export const getWordsQueryOptions = (word: string) =>
 
 export const postWordQueryOptions = mutationOptions({
   mutationKey: ["words", "post"],
-  mutationFn: async ({ word }: { word: string }) => {
-    const wait = () =>
-      new Promise((resolve) => {
-        setTimeout(() => resolve(null), 2000);
-      });
-
-    await wait();
+  mutationFn: async ({ word: postWord }: { word: string }) => {
     const response = await fetch(`${API_BASE}/api/words`, {
       method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        word,
+        word: postWord,
       }),
     });
 
     if (!response.ok) {
       throw new Error(`Failed to post word: ${response.status}`);
+    }
+  },
+});
+
+export const patchWordQueryOptions = mutationOptions({
+  mutationKey: ["words", "patch"],
+  mutationFn: async ({ oldWord, newWord }: { oldWord: string; newWord: string }) => {
+    const response = await fetch(`${API_BASE}/api/words/${encodeURIComponent(oldWord)}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        word: newWord,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to patch word: ${response.status}`);
+    }
+  },
+});
+
+export const deleteWordQueryOptions = mutationOptions({
+  mutationKey: ["words", "delete"],
+  mutationFn: async ({ word }: { word: string }) => {
+    const response = await fetch(`${API_BASE}/api/words/${encodeURIComponent(word)}`, {
+      method: "DELETE",
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to delete word: ${response.status}`);
     }
   },
 });
