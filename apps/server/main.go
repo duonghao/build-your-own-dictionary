@@ -11,19 +11,23 @@ import (
 const host = ""
 const port = 8080
 
-type Word struct {
-	ID   string `json:"id"`
-	Word string `json:"word"`
-}
-
 type Store struct {
 	mu    sync.Mutex
 	words map[string]Word
 }
 
+type Word struct {
+	ID   string `json:"id"`
+	Word string `json:"word"`
+}
+
 type Error struct {
 	Key     string `json:"key"`
 	Message string `json:"message"`
+}
+
+type WordBody struct {
+	Word string `json:"word"`
 }
 
 func (s *Store) handleGetWord(w http.ResponseWriter, r *http.Request) {
@@ -50,22 +54,14 @@ func (s *Store) handlePostWord(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	type WordSubmission struct {
-		Word string `json:"word"`
-	}
-	var v WordSubmission
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	var body WordBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		log.Printf("decode word: %v", err)
 	}
 
-	_, ok := s.words[v.Word]
+	_, ok := s.words[body.Word]
 
 	if ok {
-		type Error struct {
-			Key     string `json:"key"`
-			Message string `json:"message"`
-		}
-
 		w.WriteHeader(http.StatusConflict)
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(Error{"conflict", "word already exists"}); err != nil {
@@ -74,9 +70,10 @@ func (s *Store) handlePostWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	word := Word{ID: v.Word, Word: v.Word}
-	s.words[v.Word] = word
+	word := Word{ID: body.Word, Word: body.Word}
+	s.words[body.Word] = word
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(word); err != nil {
 		log.Printf("encode word %v: %v", word, err)
 	}
@@ -86,28 +83,27 @@ func (s *Store) handlePatchWord(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	type WordSubmission struct {
-		Word string `json:"word"`
-	}
-	var v WordSubmission
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	var body WordBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		log.Printf("decode word: %v", err)
 	}
 
-	oldWordValue := r.PathValue("word")
-	oldWord, ok := s.words[oldWordValue]
+	oldWord := r.PathValue("word")
+	oldWordStruct, ok := s.words[oldWord]
 
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 
-	if v.Word == oldWordValue {
+	newWord := body.Word
+
+	if newWord == oldWord {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 
-	_, exists := s.words[v.Word]
+	_, exists := s.words[newWord]
 
 	if exists {
 		w.WriteHeader(http.StatusConflict)
@@ -118,9 +114,10 @@ func (s *Store) handlePatchWord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	oldWord.Word = v.Word
-	delete(s.words, oldWordValue)
-	s.words[v.Word] = oldWord
+	newWordStruct := oldWordStruct
+	newWordStruct.Word = newWord
+	delete(s.words, oldWord)
+	s.words[newWord] = newWordStruct
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -143,9 +140,7 @@ func (s *Store) handleDeleteWord(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	store := &Store{
-		words: map[string]Word{
-			"one": {ID: "one", Word: "one"},
-		},
+		words: make(map[string]Word),
 	}
 
 	mux := http.NewServeMux()
