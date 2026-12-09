@@ -5,6 +5,7 @@ import { cn } from "#/utils/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
+import { FormErrorAlert } from "./form-error-alert";
 
 export const formSchema = z.object({
   word: z.string().min(1, {
@@ -32,11 +33,13 @@ export function WordForm({
     defaultValues,
   });
 
+  const serverError = form.formState.errors.root?.serverError;
+
   return (
     <form
       {...props}
       onSubmit={form.handleSubmit((values) => onSubmit(values, form))}
-      className={cn(className)}
+      className={cn("space-y-4", className)}
     >
       <FieldGroup>
         <Controller
@@ -53,6 +56,13 @@ export function WordForm({
           }}
         />
       </FieldGroup>
+      {serverError && (
+        <FormErrorAlert
+          title="Submission Failed"
+          description="Your submission could not be processed. Please check your submission and try again."
+          error={serverError}
+        />
+      )}
       {children}
     </form>
   );

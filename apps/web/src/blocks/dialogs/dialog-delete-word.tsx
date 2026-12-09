@@ -15,20 +15,34 @@ import type z from "zod";
 import type { formSchema } from "../forms/word-form";
 import { useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
+import { HTTPError } from "#/utils/http";
+import { FormErrorAlert } from "../forms/form-error-alert";
 
 interface DialogDeleteWordProps {
   open?: boolean;
   onOpenChange?: (value: boolean) => void;
   values: z.infer<typeof formSchema>;
 }
-export function DialogDeleteWord({
-  values,
-  open: controlledOpen,
-  onOpenChange: onControlledOpenChange,
-}: DialogDeleteWordProps) {
+export function DialogDeleteWord({ values, open, onOpenChange }: DialogDeleteWordProps) {
   const navigate = useNavigate();
-  const [openDialog, setOpenDialog] = useState<boolean>(false);
-  const deleteMutation = useMutation(deleteWordQueryOptions);
+  const [internalOpen, setInternalOpen] = useState<boolean>(false);
+  const deleteMutation = useMutation({
+    ...deleteWordQueryOptions,
+    onMutate: () => {
+      setSubmissionError(null);
+    },
+  });
+  const [submissionError, setSubmissionError] = useState<{ message: string } | null>(null);
+
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+  const handleOpen = (v: boolean) => {
+    if (isControlled) {
+      onOpenChange?.(v);
+    }
+
+    setInternalOpen(v);
+  };
 
   function handleDelete() {
     const { word } = values;
@@ -39,23 +53,20 @@ export function DialogDeleteWord({
         onSuccess: () => {
           navigate({ to: "/" });
         },
+        onError: (mutationError) => {
+          if (mutationError instanceof HTTPError) {
+            setSubmissionError({
+              message: `${mutationError.name} (${mutationError.statusCode}) - ${mutationError.message}`,
+            });
+          }
+        },
       },
     );
   }
 
   return (
-    <Dialog
-      open={controlledOpen || openDialog}
-      onOpenChange={(open) => {
-        if (onControlledOpenChange) {
-          onControlledOpenChange(open);
-          return;
-        }
-
-        setOpenDialog(open);
-      }}
-    >
-      {controlledOpen === undefined && (
+    <Dialog open={isOpen} onOpenChange={handleOpen}>
+      {!isControlled && (
         <DialogTrigger
           render={
             <Button
@@ -70,6 +81,13 @@ export function DialogDeleteWord({
       )}
       <DialogContent className="max-w-sm">
         <DialogTitle>Are you sure you want to delete?</DialogTitle>
+        {submissionError && (
+          <FormErrorAlert
+            title="Submission Failed"
+            description="Your submission could not be processed. Please check your submission and try again."
+            error={submissionError}
+          />
+        )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline">Cancel</Button>} />
           <Button

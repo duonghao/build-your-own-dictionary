@@ -17,24 +17,31 @@ import { useState } from "react";
 import { z } from "zod";
 import { type UseFormReturn } from "react-hook-form";
 import { formSchema, WordForm } from "../forms/word-form";
+import { http, HTTPError } from "#/utils/http";
 
 interface DialogEditWordProps {
   open?: boolean;
   onOpenChange?: (value: boolean) => void;
   values: z.infer<typeof formSchema>;
 }
-export function DialogEditWord({
-  values,
-  open: controlledOpen,
-  onOpenChange: onControlledOpenChange,
-}: DialogEditWordProps) {
+export function DialogEditWord({ values, open, onOpenChange }: DialogEditWordProps) {
   const navigate = useNavigate();
-  const [openDialog, setOpenDialog] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const wordMutation = useMutation(patchWordQueryOptions);
+
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+  const handleOpen = (v: boolean) => {
+    if (isControlled) {
+      onOpenChange?.(v);
+    }
+
+    setInternalOpen(v);
+  };
 
   function handleSubmit(
     data: z.infer<typeof formSchema>,
-    _form: UseFormReturn<z.infer<typeof formSchema>>,
+    form: UseFormReturn<z.infer<typeof formSchema>>,
   ) {
     const { word: oldWord } = values;
     const { word: newWord } = data;
@@ -42,34 +49,40 @@ export function DialogEditWord({
     wordMutation.mutate(
       { oldWord, newWord },
       {
-        onSuccess: (_data, _variables, _onMutateResult, { client }) => {
+        onSuccess: async (_data, _variables, _onMutateResult, { client }) => {
           if (newWord !== oldWord) {
-            navigate({ to: "/words/$word", params: { word: newWord } });
+            await navigate({ to: "/words/$word", params: { word: newWord } });
             client.removeQueries({ queryKey: ["words", oldWord] });
+            handleOpen(false);
             return;
           }
 
           client.invalidateQueries({ queryKey: ["words", oldWord] });
+          handleOpen(false);
         },
-        onError: () => {},
+        onError: (error) => {
+          if (error instanceof HTTPError) {
+            switch (error.statusCode) {
+              case http.statusConflict.code:
+                form.setError("word", {
+                  message: "Word already taken.",
+                });
+                break;
+              default:
+                form.setError("root.serverError", {
+                  message: `${error.name} (${error.statusCode}) - ${error.message}`,
+                });
+            }
+          }
+        },
         onSettled: () => {},
       },
     );
   }
 
   return (
-    <Dialog
-      open={controlledOpen || openDialog}
-      onOpenChange={(open) => {
-        if (onControlledOpenChange) {
-          onControlledOpenChange(open);
-          return;
-        }
-
-        setOpenDialog(open);
-      }}
-    >
-      {controlledOpen === undefined && (
+    <Dialog open={isOpen} onOpenChange={handleOpen}>
+      {!isControlled && (
         <DialogTrigger
           render={
             <Button>

@@ -1,6 +1,7 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { API_BASE } from "../api/base";
 import type { Word } from "../api/types";
+import { http, HTTPError } from "../http";
 
 const createWordQueryKey = (word: string) => ["words", word];
 
@@ -11,11 +12,16 @@ export const getWordQueryOptions = (word: string) =>
       const response = await fetch(`${API_BASE}/api/words/${encodeURIComponent(word)}`, {
         method: "GET",
       });
-      if (!response.ok) {
-        if (response.status === 404) return null;
 
-        throw new Error(`Failed to fetch word: ${response.status}`);
+      if (!response.ok) {
+        switch (response.status) {
+          case http.statusNotFound.code:
+            return null;
+          default:
+            throw new HTTPError(response.status);
+        }
       }
+
       const json = (await response.json()) as Word;
 
       return json;
@@ -36,7 +42,7 @@ export const postWordQueryOptions = mutationOptions({
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to post word: ${response.status}`);
+      throw new HTTPError(response.status);
     }
   },
 });
@@ -55,7 +61,7 @@ export const patchWordQueryOptions = mutationOptions({
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to patch word: ${response.status}`);
+      throw new HTTPError(response.status);
     }
   },
 });
@@ -68,7 +74,7 @@ export const deleteWordQueryOptions = mutationOptions({
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to delete word: ${response.status}`);
+      throw new HTTPError(response.status);
     }
   },
 });
