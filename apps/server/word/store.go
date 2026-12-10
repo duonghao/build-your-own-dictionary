@@ -2,7 +2,6 @@ package word
 
 import (
 	"byod/server/shared"
-	"fmt"
 	"sync"
 	"uuid"
 )
@@ -22,8 +21,6 @@ func NewStore() *Store { return &Store{words: make(map[string]Word)} }
 func (s *Store) get(key string) (Word, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	fmt.Println(s)
 
 	word, exists := s.words[key]
 
