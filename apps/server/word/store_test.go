@@ -1,120 +1,185 @@
 package word
 
 import (
-	"byod/server/shared"
+	"byod/server/db"
+	"byod/server/env"
+	"context"
 	"errors"
-	"fmt"
-	"sync"
 	"testing"
-	"uuid"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestStore_SetThenGet(t *testing.T) {
-	key := "test"
-	value := Word{ID: uuid.New(), Word: key}
-	store := NewStore()
+var (
+	testPool    *pgxpool.Pool
+	testPoolErr error
+)
 
-	_, err := store.set(key, value)
-	if err != nil {
-		t.Fatalf("set(%q, %+v): unexpected error: %v", key, value, err)
-	}
+func TestMain(m *testing.M) {
+	testPool, testPoolErr = openTestPool()
 
-	got, err := store.get(key)
-	if err != nil {
-		t.Fatalf("get(%q): unexpected error: %v", key, err)
-	}
+	m.Run()
 
-	want := value
-	if got != want {
-		t.Errorf("get(%q) = %+v, want %+v", key, got, want)
+	if testPool != nil {
+		testPool.Close()
 	}
 }
 
-func TestStore_Delete(t *testing.T) {
-	key := "test"
-	value := Word{ID: uuid.New(), Word: key}
-	store := NewStore()
-
-	_, err := store.set(key, value)
+func openTestPool() (*pgxpool.Pool, error) {
+	config, err := env.LoadConfig("../.env.test")
 	if err != nil {
-		t.Fatalf("set(%q, %+v): unexpected error: %v", key, value, err)
+		return nil, err
 	}
 
-	store.delete(key)
+	return db.New(context.Background(), config)
+}
 
-	_, err = store.get(key)
-	if !errors.Is(err, shared.NotFoundError) {
-		t.Errorf("get(%q) error = %v, want %v", key, err, shared.NotFoundError)
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+
+	if testPoolErr != nil {
+		t.Fatal(testPoolErr)
+	}
+
+	tx, err := testPool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+
+	t.Cleanup(func() {
+		if err := tx.Rollback(context.Background()); err != nil {
+			t.Errorf("rollback: %v", err)
+		}
+	})
+
+	return NewStore(tx)
+}
+
+func mustCreate(t *testing.T, s *Store, word string) Word {
+	t.Helper()
+
+	w, err := s.create(t.Context(), word)
+	if err != nil {
+		t.Fatalf("create(%q): unexpected error: %v", word, err)
+	}
+
+	return w
+}
+
+func TestStore_CreateThenGet(t *testing.T) {
+	s := newTestStore(t)
+
+	created := mustCreate(t, s, "apple")
+
+	if created.Word != "apple" {
+		t.Errorf("create(%q).Word = %q, want %q", "apple", created.Word, "apple")
+	}
+	if created.ID.Version() != 7 {
+		t.Errorf("create(%q).ID version = %d, want 7", "apple", created.ID.Version())
+	}
+
+	got, err := s.get(t.Context(), "apple")
+	if err != nil {
+		t.Fatalf("get(%q): unexpected error: %v", "apple", err)
+	}
+	if got != created {
+		t.Errorf("get(%q) = %+v, want %+v", "apple", got, created)
 	}
 }
 
 func TestStore_GetMissing(t *testing.T) {
-	key := "test"
-	store := NewStore()
+	s := newTestStore(t)
 
-	_, err := store.get(key)
-	if !errors.Is(err, shared.NotFoundError) {
-		t.Errorf("get(%q) error = %v, want %v", key, err, shared.NotFoundError)
+	_, err := s.get(t.Context(), "missing")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("get(%q) error = %v, want %v", "missing", err, ErrNotFound)
+	}
+}
+
+func TestStore_CreateDuplicate(t *testing.T) {
+	s := newTestStore(t)
+
+	mustCreate(t, s, "apple")
+
+	_, err := s.create(t.Context(), "apple")
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("create(%q) twice error = %v, want %v", "apple", err, ErrConflict)
+	}
+}
+
+func TestStore_UpdateKeepsID(t *testing.T) {
+	s := newTestStore(t)
+
+	created := mustCreate(t, s, "apple")
+
+	updated, err := s.update(t.Context(), created.ID, "pear")
+	if err != nil {
+		t.Fatalf("update(%s, %q): unexpected error: %v", created.ID, "pear", err)
+	}
+
+	want := Word{ID: created.ID, Word: "pear"}
+	if updated != want {
+		t.Errorf("update(%s, %q) = %+v, want %+v", created.ID, "pear", updated, want)
+	}
+
+	got, err := s.get(t.Context(), "pear")
+	if err != nil {
+		t.Fatalf("get(%q): unexpected error: %v", "pear", err)
+	}
+	if got != want {
+		t.Errorf("get(%q) = %+v, want %+v", "pear", got, want)
+	}
+
+	_, err = s.get(t.Context(), "apple")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("get(%q) after rename error = %v, want %v", "apple", err, ErrNotFound)
+	}
+}
+
+func TestStore_UpdateMissing(t *testing.T) {
+	s := newTestStore(t)
+
+	id := uuid.New()
+
+	_, err := s.update(t.Context(), id, "pear")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("update(%s, %q) error = %v, want %v", id, "pear", err, ErrNotFound)
+	}
+}
+
+func TestStore_UpdateConflict(t *testing.T) {
+	s := newTestStore(t)
+
+	apple := mustCreate(t, s, "apple")
+	mustCreate(t, s, "pear")
+
+	_, err := s.update(t.Context(), apple.ID, "pear")
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("update(%s, %q) error = %v, want %v", apple.ID, "pear", err, ErrConflict)
+	}
+}
+
+func TestStore_Delete(t *testing.T) {
+	s := newTestStore(t)
+
+	mustCreate(t, s, "apple")
+
+	if err := s.delete(t.Context(), "apple"); err != nil {
+		t.Fatalf("delete(%q): unexpected error: %v", "apple", err)
+	}
+
+	_, err := s.get(t.Context(), "apple")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("get(%q) after delete error = %v, want %v", "apple", err, ErrNotFound)
 	}
 }
 
 func TestStore_DeleteMissing(t *testing.T) {
-	NewStore().delete("missing")
-}
+	s := newTestStore(t)
 
-func TestStore_SetOverwrites(t *testing.T) {
-	key := "test"
-	value1 := Word{ID: uuid.New(), Word: "test1"}
-	value2 := Word{ID: uuid.New(), Word: "test2"}
-	store := NewStore()
-
-	_, err := store.set(key, value1)
-	if err != nil {
-		t.Fatalf("set(%q, %+v): unexpected error: %v", key, value1, err)
-	}
-
-	_, err = store.set(key, value2)
-	if err != nil {
-		t.Fatalf("set(%q, %+v): unexpected error: %v", key, value2, err)
-	}
-
-	got, err := store.get(key)
-	if err != nil {
-		t.Fatalf("get(%q): unexpected error: %v", key, err)
-	}
-
-	want := value2
-	if got != want {
-		t.Errorf("get(%q) = %+v, want %+v", key, got, want)
-	}
-}
-
-func TestStore_ConcurrentSets(t *testing.T) {
-	concurrent := 50
-
-	key := "test"
-	store := NewStore()
-
-	errs := make(chan error, concurrent)
-	var wg sync.WaitGroup
-	for i := range concurrent {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, err := store.set(key, Word{ID: uuid.New(), Word: fmt.Sprint(i)})
-			errs <- err
-		}()
-	}
-	wg.Wait()
-	close(errs)
-
-	for err := range errs {
-		if err != nil {
-			t.Errorf("concurrent set(%q): unexpected error: %v", key, err)
-		}
-	}
-
-	if _, err := store.get(key); err != nil {
-		t.Errorf("get(%q) after concurrent sets: unexpected error: %v", key, err)
+	err := s.delete(t.Context(), "missing")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("delete(%q) error = %v, want %v", "missing", err, ErrNotFound)
 	}
 }

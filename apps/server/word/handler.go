@@ -1,9 +1,9 @@
 package word
 
 import (
-	"byod/server/shared"
-	"encoding/json"
-	"log"
+	"byod/server/httpx"
+	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -20,20 +20,54 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/words/{word}", h.Delete)
 }
 
+func logResponseErr(r *http.Request, err error) {
+	ctx := r.Context()
+	switch {
+	case errors.Is(err, httpx.ErrWrite):
+		slog.WarnContext(ctx, "write response", "err", err, "path", r.URL.Path)
+	case errors.Is(err, httpx.ErrMarshal):
+		slog.ErrorContext(ctx, "marshal response", "err", err, "path", r.URL.Path)
+	default:
+		slog.ErrorContext(ctx, "response", "err", err, "path", r.URL.Path)
+	}
+}
+
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
 	wordParam := r.PathValue("word")
 
-	word, exists := h.service.FindWordByWord(wordParam)
+	word, err := h.service.FindWordByWord(ctx, wordParam)
 
-	if exists != nil {
-		http.NotFound(w, r)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			err = httpx.WriteProblem(w, httpx.Problem{
+				Type:   "about:blank",
+				Status: http.StatusNotFound,
+				Title:  "Not Found",
+			})
+			if err != nil {
+				logResponseErr(r, err)
+			}
+			return
+		}
+
+		slog.ErrorContext(ctx, "GET word", "err", err, "path", r.URL.Path)
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusInternalServerError,
+			Title:  "Internal Server Error",
+		})
+		if err != nil {
+			logResponseErr(r, err)
+		}
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	if err := json.NewEncoder(w).Encode(word); err != nil {
-		log.Printf("encode %q: %v", word.Word, err)
+	err = httpx.WriteJSON(w, http.StatusOK, word)
+
+	if err != nil {
+		logResponseErr(r, err)
 	}
 }
 
@@ -42,37 +76,52 @@ type PostBody struct {
 }
 
 func (h *Handler) Post(w http.ResponseWriter, r *http.Request) {
-	var body PostBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		log.Printf("decode: %v", err)
-	}
+	ctx := r.Context()
 
-	_, findWordErr := h.service.FindWordByWord(body.Word)
-
-	if findWordErr == nil {
-		w.WriteHeader(http.StatusConflict)
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(shared.Error{Key: "conflict", Message: "word already exists"}); err != nil {
-			log.Printf("encode error: %v", err)
+	body, err := httpx.ReadJSON[PostBody](r)
+	if err != nil {
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusBadRequest,
+			Title:  "Bad Request",
+		})
+		if err != nil {
+			logResponseErr(r, err)
 		}
 		return
 	}
 
-	word, createWordErr := h.service.CreateWord(body.Word)
+	word, err := h.service.CreateWord(ctx, body.Word)
 
-	if createWordErr != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(shared.Error{Key: "internal", Message: "unable to create word"}); err != nil {
-			log.Printf("encode error: %v", err)
+	if err != nil {
+		if errors.Is(err, ErrConflict) {
+			err = httpx.WriteProblem(w, httpx.Problem{
+				Type:   "about:blank",
+				Status: http.StatusConflict,
+				Title:  "Conflict",
+			})
+			if err != nil {
+				logResponseErr(r, err)
+			}
+			return
+		}
+
+		slog.ErrorContext(ctx, "POST word", "err", err, "path", r.URL.Path)
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusInternalServerError,
+			Title:  "Internal Server Error",
+		})
+		if err != nil {
+			logResponseErr(r, err)
 		}
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusNoContent)
-	if err := json.NewEncoder(w).Encode(word); err != nil {
-		log.Printf("encode error: %v", err)
+	err = httpx.WriteJSON(w, http.StatusCreated, word)
+
+	if err != nil {
+		logResponseErr(r, err)
 	}
 }
 
@@ -81,66 +130,127 @@ type PatchBody struct {
 }
 
 func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
-	var body PatchBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		log.Printf("decode word: %v", err)
+	ctx := r.Context()
+
+	body, err := httpx.ReadJSON[PatchBody](r)
+	if err != nil {
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusBadRequest,
+			Title:  "Bad Request",
+		})
+		if err != nil {
+			logResponseErr(r, err)
+		}
+		return
 	}
 
 	wordParam := r.PathValue("word")
-	oldWord, findOldWordErr := h.service.FindWordByWord(wordParam)
 
-	if findOldWordErr != nil {
-		http.NotFound(w, r)
-		return
-	}
+	oldWord, err := h.service.FindWordByWord(ctx, wordParam)
 
-	newWord := Word{ID: oldWord.ID, Word: body.Word}
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			err = httpx.WriteProblem(w, httpx.Problem{
+				Type:   "about:blank",
+				Status: http.StatusNotFound,
+				Title:  "Not Found",
+			})
+			if err != nil {
+				logResponseErr(r, err)
+			}
+			return
+		}
 
-	if newWord.Word == oldWord.Word {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	_, findNewWordErr := h.service.FindWordByWord(newWord.Word)
-
-	if findNewWordErr == nil {
-		w.WriteHeader(http.StatusConflict)
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(shared.Error{Key: "conflict", Message: "word already exists"}); err != nil {
-			log.Printf("encode error: %v", err)
+		slog.ErrorContext(ctx, "PATCH word", "err", err, "path", r.URL.Path)
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusInternalServerError,
+			Title:  "Internal Server Error",
+		})
+		if err != nil {
+			logResponseErr(r, err)
 		}
 		return
 	}
 
-	updatedWord, updatedWordErr := h.service.UpdateWord(oldWord.Word, newWord)
+	updatedWord, err := h.service.UpdateWord(ctx, oldWord.ID, body.Word)
 
-	if updatedWordErr != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(shared.Error{Key: "internal", Message: "unable to patch word"}); err != nil {
-			log.Printf("encode error: %v", err)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			err = httpx.WriteProblem(w, httpx.Problem{
+				Type:   "about:blank",
+				Status: http.StatusNotFound,
+				Title:  "Not Found",
+			})
+			if err != nil {
+				logResponseErr(r, err)
+			}
+			return
+		}
+
+		if errors.Is(err, ErrConflict) {
+			err = httpx.WriteProblem(w, httpx.Problem{
+				Type:   "about:blank",
+				Status: http.StatusConflict,
+				Title:  "Conflict",
+			})
+			if err != nil {
+				logResponseErr(r, err)
+			}
+			return
+		}
+
+		slog.ErrorContext(ctx, "PATCH word", "err", err, "path", r.URL.Path)
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusInternalServerError,
+			Title:  "Internal Server Error",
+		})
+		if err != nil {
+			logResponseErr(r, err)
 		}
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	if err := json.NewEncoder(w).Encode(updatedWord); err != nil {
-		log.Printf("encode error: %v", err)
+	err = httpx.WriteJSON(w, http.StatusOK, updatedWord)
+
+	if err != nil {
+		logResponseErr(r, err)
 	}
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
 	wordParam := r.PathValue("word")
 
-	_, findWordErr := h.service.FindWordByWord(wordParam)
+	err := h.service.DeleteWord(ctx, wordParam)
 
-	if findWordErr != nil {
-		http.NotFound(w, r)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			err = httpx.WriteProblem(w, httpx.Problem{
+				Type:   "about:blank",
+				Status: http.StatusNotFound,
+				Title:  "Not Found",
+			})
+			if err != nil {
+				logResponseErr(r, err)
+			}
+			return
+		}
+
+		slog.ErrorContext(ctx, "DELETE word", "err", err, "path", r.URL.Path)
+		err = httpx.WriteProblem(w, httpx.Problem{
+			Type:   "about:blank",
+			Status: http.StatusInternalServerError,
+			Title:  "Internal Server Error",
+		})
+		if err != nil {
+			logResponseErr(r, err)
+		}
 		return
 	}
-
-	h.service.DeleteWord(wordParam)
 
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -7,10 +7,38 @@ config_roots = ["apps/web", "apps/server"]
 hk = "latest"
 node = "24"
 pnpm = "12.11.2"
+postgres = "18"
 
 [tasks.dev]
-description = "Run web and server together (in parallel)"
-depends = ["//apps/web:dev", "//apps/server:dev"]
+description = "Run postgres, web and server together (in parallel)"
+depends = ["db", "//apps/web:dev", "//apps/server:dev"]
+
+[tasks."db:init"]
+description = "Initialize the local Postgres data dir and create the app database"
+run = """
+[ -d .pgdata ] && exit 0
+initdb -D .pgdata -U postgres --auth=trust
+echo 'CREATE DATABASE byod;' | postgres --single -D .pgdata postgres
+echo 'CREATE DATABASE byod_test;' | postgres --single -D .pgdata postgres
+"""
+
+[tasks."db:migrate"]
+description = "Apply SQL migrations to byod and byod_test (PGDATABASE overrides the target)"
+run = """
+for db in ${PGDATABASE:-byod byod_test}; do
+  for f in apps/server/db/migrations/*.sql; do
+    echo "applying $f to $db"
+    psql -h localhost -U postgres -d "$db" -v ON_ERROR_STOP=1 -q -f "$f" || exit 1
+  done
+done
+"""
+
+[tasks.db]
+description = "Run the app database"
+depends = ["//:db:init"]
+run = """
+postgres -D .pgdata
+"""
 
 [tasks.fmt]
 description = "Format everything (in parallel)"

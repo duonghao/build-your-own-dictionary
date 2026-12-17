@@ -1,6 +1,10 @@
 package word
 
-import "uuid"
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
 
 type Service struct {
 	store *Store
@@ -8,19 +12,18 @@ type Service struct {
 
 func NewService(s *Store) *Service { return &Service{store: s} }
 
-func (s *Service) FindWordByWord(word string) (Word, error) {
-	return s.store.get(word)
+func (s *Service) FindWordByWord(ctx context.Context, word string) (Word, error) {
+	return s.store.get(ctx, word)
 }
 
-func (s *Service) CreateWord(word string) (Word, error) {
-	return s.store.set(word, Word{ID: uuid.New(), Word: word})
+func (s *Service) CreateWord(ctx context.Context, word string) (Word, error) {
+	return s.store.create(ctx, word)
 }
 
-func (s *Service) UpdateWord(word string, upd Word) (Word, error) {
-	s.DeleteWord(word)
-	return s.store.set(upd.Word, upd)
+func (s *Service) UpdateWord(ctx context.Context, id uuid.UUID, word string) (Word, error) {
+	return s.store.update(ctx, id, word)
 }
 
-func (s *Service) DeleteWord(word string) {
-	s.store.delete(word)
+func (s *Service) DeleteWord(ctx context.Context, word string) error {
+	return s.store.delete(ctx, word)
 }

@@ -2,6 +2,10 @@
 go = "1.27.4"
 air = "1.67.4"
 
+[tasks.test]
+description = "Run the Go backend tests"
+run = "go test ./..."
+
 [tasks.dev]
 description = "Run the Go backend with hot reload"
 run = "air"
