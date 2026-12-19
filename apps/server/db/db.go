@@ -15,12 +15,12 @@ const pingTimeout = 5 * time.Second
 func New(ctx context.Context, config *env.Config) (*pgxpool.Pool, error) {
 	poolConfig, err := pgxpool.ParseConfig(fmt.Sprint(config.DB))
 	if err != nil {
-		return nil, fmt.Errorf("new: parse config: %v\n", err)
+		return nil, fmt.Errorf("db.New: parse config: %v", err)
 	}
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {
-		return nil, fmt.Errorf("new: create pool: %v\n", err)
+		return nil, fmt.Errorf("db.New: create pool: %v", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, pingTimeout)
@@ -32,7 +32,7 @@ func New(ctx context.Context, config *env.Config) (*pgxpool.Pool, error) {
 			// TODO: retry
 		}
 		pool.Close()
-		return nil, fmt.Errorf("new: ping database: %v\n", err)
+		return nil, fmt.Errorf("db.New: ping database: %v", err)
 	}
 
 	return pool, nil

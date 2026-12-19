@@ -1,10 +1,10 @@
 package word
 
 import (
+	"byod/server/apperr"
 	"byod/server/db"
 	"byod/server/env"
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -92,8 +92,8 @@ func TestStore_GetMissing(t *testing.T) {
 	s := newTestStore(t)
 
 	_, err := s.get(t.Context(), "missing")
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("get(%q) error = %v, want %v", "missing", err, ErrNotFound)
+	if apperr.CodeOf(err) != apperr.NotFound {
+		t.Errorf("get(%q) error = %v, want code %v", "missing", err, apperr.NotFound)
 	}
 }
 
@@ -103,8 +103,8 @@ func TestStore_CreateDuplicate(t *testing.T) {
 	mustCreate(t, s, "apple")
 
 	_, err := s.create(t.Context(), "apple")
-	if !errors.Is(err, ErrConflict) {
-		t.Errorf("create(%q) twice error = %v, want %v", "apple", err, ErrConflict)
+	if apperr.CodeOf(err) != apperr.Conflict {
+		t.Errorf("create(%q) twice error = %v, want code %v", "apple", err, apperr.Conflict)
 	}
 }
 
@@ -132,8 +132,8 @@ func TestStore_UpdateKeepsID(t *testing.T) {
 	}
 
 	_, err = s.get(t.Context(), "apple")
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("get(%q) after rename error = %v, want %v", "apple", err, ErrNotFound)
+	if apperr.CodeOf(err) != apperr.NotFound {
+		t.Errorf("get(%q) after rename error = %v, want code %v", "apple", err, apperr.NotFound)
 	}
 }
 
@@ -143,8 +143,8 @@ func TestStore_UpdateMissing(t *testing.T) {
 	id := uuid.New()
 
 	_, err := s.update(t.Context(), id, "pear")
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("update(%s, %q) error = %v, want %v", id, "pear", err, ErrNotFound)
+	if apperr.CodeOf(err) != apperr.NotFound {
+		t.Errorf("update(%s, %q) error = %v, want code %v", id, "pear", err, apperr.NotFound)
 	}
 }
 
@@ -155,8 +155,8 @@ func TestStore_UpdateConflict(t *testing.T) {
 	mustCreate(t, s, "pear")
 
 	_, err := s.update(t.Context(), apple.ID, "pear")
-	if !errors.Is(err, ErrConflict) {
-		t.Errorf("update(%s, %q) error = %v, want %v", apple.ID, "pear", err, ErrConflict)
+	if apperr.CodeOf(err) != apperr.Conflict {
+		t.Errorf("update(%s, %q) error = %v, want code %v", apple.ID, "pear", err, apperr.Conflict)
 	}
 }
 
@@ -170,8 +170,8 @@ func TestStore_Delete(t *testing.T) {
 	}
 
 	_, err := s.get(t.Context(), "apple")
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("get(%q) after delete error = %v, want %v", "apple", err, ErrNotFound)
+	if apperr.CodeOf(err) != apperr.NotFound {
+		t.Errorf("get(%q) after delete error = %v, want code %v", "apple", err, apperr.NotFound)
 	}
 }
 
@@ -179,7 +179,7 @@ func TestStore_DeleteMissing(t *testing.T) {
 	s := newTestStore(t)
 
 	err := s.delete(t.Context(), "missing")
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("delete(%q) error = %v, want %v", "missing", err, ErrNotFound)
+	if apperr.CodeOf(err) != apperr.NotFound {
+		t.Errorf("delete(%q) error = %v, want code %v", "missing", err, apperr.NotFound)
 	}
 }

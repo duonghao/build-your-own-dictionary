@@ -1,6 +1,7 @@
 package word
 
 import (
+	"byod/server/apperr"
 	"context"
 	"errors"
 	"fmt"
@@ -10,10 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
-
-var ErrConflict = errors.New("conflict")
-var ErrNotFound = errors.New("not-found")
-var ErrFailed = errors.New("failed")
 
 type DBTX interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -43,9 +40,9 @@ func (s *Store) get(ctx context.Context, word string) (Word, error) {
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Word{}, fmt.Errorf("get word %q: %w", word, ErrNotFound)
+			return Word{}, fmt.Errorf("Store.get %q: %w", word, apperr.Wrap(err, apperr.NotFound, "word not found"))
 		}
-		return Word{}, fmt.Errorf("get word %q: %w: %v", word, ErrFailed, err)
+		return Word{}, fmt.Errorf("Store.get %q: %w", word, err)
 	}
 
 	return w, nil
@@ -65,10 +62,10 @@ func (s *Store) create(ctx context.Context, word string) (Word, error) {
 		if errors.As(err, &pgErr) {
 			switch pgErr.Code {
 			case pgerrcode.UniqueViolation:
-				return Word{}, fmt.Errorf("create word %q: %w: %v", word, ErrConflict, err)
+				return Word{}, fmt.Errorf("Store.create %q: %w", word, apperr.Wrap(err, apperr.Conflict, "word already exists"))
 			}
 		}
-		return Word{}, fmt.Errorf("create word %q: %w: %v", word, ErrFailed, err)
+		return Word{}, fmt.Errorf("Store.create %q: %w", word, err)
 	}
 
 	return w, nil
@@ -86,16 +83,16 @@ func (s *Store) update(ctx context.Context, id uuid.UUID, word string) (Word, er
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Word{}, fmt.Errorf("update word %s: %w", id, ErrNotFound)
+			return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, apperr.Wrap(err, apperr.NotFound, "word not found"))
 		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) {
 			switch pgErr.Code {
 			case pgerrcode.UniqueViolation:
-				return Word{}, fmt.Errorf("update word %s to %q: %w: %v", id, word, ErrConflict, err)
+				return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, apperr.Wrap(err, apperr.Conflict, "word already exists"))
 			}
 		}
-		return Word{}, fmt.Errorf("update word %s to %q: %w: %v", id, word, ErrFailed, err)
+		return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, err)
 	}
 
 	return w, nil
@@ -110,7 +107,7 @@ func (s *Store) delete(ctx context.Context, word string) error {
 	rows, err := s.db.Query(ctx, query, word)
 
 	if err != nil {
-		return fmt.Errorf("delete word %q: %w: %v", word, ErrFailed, err)
+		return fmt.Errorf("Store.delete %q: %w", word, err)
 	}
 
 	_, err = pgx.CollectOneRow(rows, func(row pgx.CollectableRow) (Word, error) {
@@ -121,10 +118,10 @@ func (s *Store) delete(ctx context.Context, word string) error {
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("delete word %q: %w", word, ErrNotFound)
+			return fmt.Errorf("Store.delete %q: %w", word, apperr.Wrap(err, apperr.NotFound, "word not found"))
 		}
 
-		return fmt.Errorf("delete word %q: %w: %v", word, ErrFailed, err)
+		return fmt.Errorf("Store.delete %q: %w", word, err)
 	}
 
 	return nil

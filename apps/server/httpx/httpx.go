@@ -4,46 +4,19 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 )
 
-var ErrMarshal = errors.New("marshal response")
-var ErrWrite = errors.New("write response")
+const (
+	KB = 1 << 10
+	MB = 1 << 20
+	GB = 1 << 30
+)
 
-func WriteJSON[T any](w http.ResponseWriter, statusCode int, body T) error {
-	b, err := json.Marshal(body)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrMarshal, err)
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-
-	return write(w, statusCode, b)
-}
-
-// Problem Details for HTTP APIs (RFC 9457)
-type Problem struct {
-	Type       string         `json:"type"`
-	Status     int            `json:"status"`
-	Title      string         `json:"title"`
-	Detail     string         `json:"detail,omitzero"`
-	Instance   string         `json:"instance,omitzero"`
-	Extensions map[string]any `json:",inline"`
-}
-
-func WriteProblem(w http.ResponseWriter, problem Problem) error {
-	b, err := json.Marshal(problem)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrMarshal, err)
-	}
-
-	h := w.Header()
-	h.Set("Content-Type", "application/problem+json")
-	h.Set("X-Content-Type-Options", "nosniff")
-
-	return write(w, problem.Status, b)
-}
+const DefaultMaxBodyBytes = 1 * MB
+const JSONMediaType = "application/json"
 
 func write(w http.ResponseWriter, statusCode int, b []byte) error {
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
@@ -51,16 +24,74 @@ func write(w http.ResponseWriter, statusCode int, b []byte) error {
 
 	_, err := w.Write(b)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrWrite, err)
+		return fmt.Errorf("httpx.write: %w: %v", ErrWrite, err)
 	}
 
 	return nil
 }
 
-func ReadJSON[T any](r *http.Request) (T, error) {
+func WriteJSON[T any](w http.ResponseWriter, statusCode int, body T) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("httpx.WriteJSON: %w: %v", ErrMarshal, err)
+	}
+
+	w.Header().Set("Content-Type", JSONMediaType)
+
+	return write(w, statusCode, b)
+}
+
+func ReadJSON[T any](w http.ResponseWriter, r *http.Request) (T, error) {
+	const (
+		msgUnsupportedMediaType = "Content-Type must be application/json"
+		msgBodyTooLarge         = "request body exceeds the size limit"
+		msgMalformedBody        = "request body must be valid JSON"
+	)
+
 	var v T
 
-	err := json.UnmarshalRead(r.Body, &v)
+	// validate mime type
+	contentType := r.Header.Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(contentType)
 
-	return v, err
+	if err != nil {
+		if errors.Is(err, mime.ErrInvalidMediaParameter) {
+			// params not required
+		} else {
+			return v, fmt.Errorf("httpx.ReadJSON: %w", newRequestError(http.StatusUnsupportedMediaType, msgUnsupportedMediaType, err))
+		}
+	}
+
+	if mediaType != JSONMediaType {
+		return v, fmt.Errorf("httpx.ReadJSON: media type %q: %w", mediaType, newRequestError(http.StatusUnsupportedMediaType, msgUnsupportedMediaType, nil))
+	}
+
+	// validate length
+	if r.ContentLength > DefaultMaxBodyBytes {
+		return v, fmt.Errorf(
+			"httpx.ReadJSON: got %d, limit %d: %w",
+			r.ContentLength,
+			DefaultMaxBodyBytes,
+			newRequestError(
+				http.StatusRequestEntityTooLarge,
+				msgBodyTooLarge,
+				nil,
+			),
+		)
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, DefaultMaxBodyBytes)
+
+	err = json.UnmarshalRead(r.Body, &v)
+
+	if err != nil {
+		var e *http.MaxBytesError
+		if errors.As(err, &e) {
+			return v, fmt.Errorf("httpx.ReadJSON: %w", newRequestError(http.StatusRequestEntityTooLarge, msgBodyTooLarge, err))
+		}
+
+		return v, fmt.Errorf("httpx.ReadJSON: %w", newRequestError(http.StatusBadRequest, msgMalformedBody, err))
+	}
+
+	return v, nil
 }

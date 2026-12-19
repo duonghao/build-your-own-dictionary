@@ -28,7 +28,7 @@ func (c PostgresConfig) String() string {
 func LoadConfig(files ...string) (*Config, error) {
 	err := godotenv.Load(files...)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("load config: %w", err)
+		return nil, fmt.Errorf("env.LoadConfig: %w", err)
 	}
 
 	config := &Config{
