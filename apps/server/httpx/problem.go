@@ -13,7 +13,7 @@ type Problem struct {
 	Title      string         `json:"title"`
 	Detail     string         `json:"detail,omitzero"`
 	Instance   string         `json:"instance,omitzero"`
-	Extensions map[string]any `json:",inline"`
+	Extensions map[string]any `json:",embed"`
 }
 
 func NewProblem(status int, detail string) Problem {

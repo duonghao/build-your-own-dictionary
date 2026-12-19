@@ -41,6 +41,10 @@ func Handle(h HandlerFunc) http.HandlerFunc {
 		}
 
 		err = httpx.WriteProblem(w, p)
+		if errors.Is(err, httpx.ErrMarshal) {
+			slog.ErrorContext(ctx, "marshal problem", "err", err, "method", r.Method, "path", r.URL.Path)
+			err = httpx.WriteProblem(w, httpx.NewProblem(http.StatusInternalServerError, defaultMessages[apperr.Internal]))
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "write problem", "err", err, "method", r.Method, "path", r.URL.Path)
 		}
