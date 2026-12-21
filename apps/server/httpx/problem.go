@@ -1,7 +1,9 @@
 package httpx
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 )
@@ -25,15 +27,26 @@ func NewProblem(status int, detail string) Problem {
 	}
 }
 
-func WriteProblem(w http.ResponseWriter, problem Problem) error {
-	b, err := json.Marshal(problem)
-	if err != nil {
-		return fmt.Errorf("httpx.WriteProblem: %w: %v", ErrMarshal, err)
-	}
+var fallbackProblem = mustMarshal(NewProblem(http.StatusInternalServerError, ""))
 
+func mustMarshal(p Problem) []byte {
+	b, err := json.Marshal(p)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func WriteProblem(w http.ResponseWriter, problem Problem) error {
 	h := w.Header()
 	h.Set("Content-Type", "application/problem+json")
 	h.Set("X-Content-Type-Options", "nosniff")
+
+	b, err := json.Marshal(problem, jsontext.AllowInvalidUTF8(true))
+	if err != nil {
+		marshalErr := fmt.Errorf("httpx.WriteProblem: %w: %v", ErrMarshal, err)
+		return errors.Join(marshalErr, write(w, http.StatusInternalServerError, fallbackProblem))
+	}
 
 	return write(w, problem.Status, b)
 }

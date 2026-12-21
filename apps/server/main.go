@@ -1,6 +1,7 @@
 package main
 
 import (
+	"byod/server/api"
 	"byod/server/db"
 	"byod/server/env"
 	"byod/server/word"
@@ -9,20 +10,19 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
-	"os"
 )
 
 const host = ""
 const port = 8080
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-
 	config, err := env.LoadConfig()
 
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	slog.SetDefault(api.NewLogger(config.LogLevel))
 
 	db, err := db.New(context.Background(), config)
 
@@ -33,7 +33,7 @@ func main() {
 	mux := http.NewServeMux()
 	s := &http.Server{
 		Addr:    fmt.Sprintf("%s:%v", host, port),
-		Handler: mux,
+		Handler: api.RequestMiddleware(api.RecoverMiddleware(mux)),
 	}
 
 	store := word.NewStore(db)
