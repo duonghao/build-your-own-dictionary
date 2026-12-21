@@ -106,6 +106,7 @@ func TestStore_CreateDuplicate(t *testing.T) {
 	if apperr.CodeOf(err) != apperr.Conflict {
 		t.Errorf("create(%q) twice error = %v, want code %v", "apple", err, apperr.Conflict)
 	}
+	assertTaken(t, err, "word")
 }
 
 func TestStore_UpdateKeepsID(t *testing.T) {
@@ -158,6 +159,7 @@ func TestStore_UpdateConflict(t *testing.T) {
 	if apperr.CodeOf(err) != apperr.Conflict {
 		t.Errorf("update(%s, %q) error = %v, want code %v", apple.ID, "pear", err, apperr.Conflict)
 	}
+	assertTaken(t, err, "word")
 }
 
 func TestStore_Delete(t *testing.T) {
@@ -181,5 +183,14 @@ func TestStore_DeleteMissing(t *testing.T) {
 	err := s.delete(t.Context(), "missing")
 	if apperr.CodeOf(err) != apperr.NotFound {
 		t.Errorf("delete(%q) error = %v, want code %v", "missing", err, apperr.NotFound)
+	}
+}
+
+func assertTaken(t *testing.T, err error, field string) {
+	t.Helper()
+
+	vs := apperr.ViolationsOf(err)
+	if len(vs) != 1 || vs[0].Field != field || vs[0].Code != apperr.ViolationTaken {
+		t.Errorf("violations = %+v, want one %q on %q", vs, apperr.ViolationTaken, field)
 	}
 }

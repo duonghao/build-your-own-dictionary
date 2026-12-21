@@ -12,18 +12,34 @@ const (
 	Internal     Code = "internal"
 )
 
-type Error struct {
-	Code    Code
+type ViolationCode string
+
+const (
+	ViolationRequired ViolationCode = "required"
+	ViolationTooLong  ViolationCode = "too_long"
+	ViolationTaken    ViolationCode = "taken"
+)
+
+type Violation struct {
+	Field   string
+	Code    ViolationCode
 	Message string
-	Err     error
+	Params  map[string]any
 }
 
-func New(code Code, message string) error {
-	return &Error{Code: code, Message: message}
+type Error struct {
+	Code       Code
+	Message    string
+	Err        error
+	Violations []Violation
 }
 
-func Wrap(err error, code Code, message string) error {
-	return &Error{Code: code, Message: message, Err: err}
+func New(code Code, message string, violations ...Violation) error {
+	return &Error{Code: code, Message: message, Violations: violations}
+}
+
+func Wrap(err error, code Code, message string, violations ...Violation) error {
+	return &Error{Code: code, Message: message, Err: err, Violations: violations}
 }
 
 func (e *Error) Error() string {
@@ -59,4 +75,13 @@ func MessageOf(err error) string {
 	}
 
 	return ""
+}
+
+func ViolationsOf(err error) []Violation {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Violations
+	}
+
+	return nil
 }

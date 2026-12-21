@@ -18,16 +18,20 @@ type Problem struct {
 	Extensions map[string]any `json:",embed"`
 }
 
-func NewProblem(status int, detail string) Problem {
+func NewProblem(typ string, status int, detail string) Problem {
 	return Problem{
-		Type:   "about:blank",
+		Type:   typ,
 		Status: status,
 		Title:  http.StatusText(status),
 		Detail: detail,
 	}
 }
 
-var fallbackProblem = mustMarshal(NewProblem(http.StatusInternalServerError, ""))
+func NewDefaultProblem(status int, detail string) Problem {
+	return NewProblem("about:blank", status, detail)
+}
+
+var fallbackProblem = mustMarshal(NewDefaultProblem(http.StatusInternalServerError, ""))
 
 func mustMarshal(p Problem) []byte {
 	b, err := json.Marshal(p)

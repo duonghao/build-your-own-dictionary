@@ -2,9 +2,15 @@ package word
 
 import (
 	"byod/server/api"
+	"byod/server/apperr"
 	"byod/server/httpx"
+	"fmt"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 )
+
+const MaxWordLength = 64
 
 type Handler struct {
 	service *Service
@@ -34,11 +40,19 @@ type PostBody struct {
 	Word string `json:"word"`
 }
 
+func (b PostBody) Validate() []apperr.Violation {
+	return validate(b.Word)
+}
+
 func (h *Handler) Post(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 
 	body, err := httpx.ReadJSON[PostBody](w, r)
 	if err != nil {
+		return err
+	}
+
+	if err := api.Validate(body); err != nil {
 		return err
 	}
 
@@ -54,11 +68,19 @@ type PatchBody struct {
 	Word string `json:"word"`
 }
 
+func (b PatchBody) Validate() []apperr.Violation {
+	return validate(b.Word)
+}
+
 func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 
 	body, err := httpx.ReadJSON[PatchBody](w, r)
 	if err != nil {
+		return err
+	}
+
+	if err := api.Validate(body); err != nil {
 		return err
 	}
 
@@ -84,5 +106,26 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func validate(word string) []apperr.Violation {
+	if strings.TrimSpace(word) == "" {
+		return []apperr.Violation{{
+			Field:   "word",
+			Code:    apperr.ViolationRequired,
+			Message: "is required",
+		}}
+	}
+
+	if utf8.RuneCountInString(word) > MaxWordLength {
+		return []apperr.Violation{{
+			Field:   "word",
+			Code:    apperr.ViolationTooLong,
+			Message: fmt.Sprintf("must be at most %d characters", MaxWordLength),
+			Params:  map[string]any{"max": MaxWordLength},
+		}}
+	}
+
 	return nil
 }

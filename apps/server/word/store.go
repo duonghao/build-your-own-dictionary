@@ -2,12 +2,12 @@ package word
 
 import (
 	"byod/server/apperr"
+	"byod/server/db"
 	"context"
 	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -40,7 +40,7 @@ func (s *Store) get(ctx context.Context, word string) (Word, error) {
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Word{}, fmt.Errorf("Store.get %q: %w", word, apperr.Wrap(err, apperr.NotFound, "word not found"))
+			return Word{}, fmt.Errorf("Store.get %q: %w", word, notFoundErr(err))
 		}
 		return Word{}, fmt.Errorf("Store.get %q: %w", word, err)
 	}
@@ -58,12 +58,8 @@ func (s *Store) create(ctx context.Context, word string) (Word, error) {
 	err := s.db.QueryRow(ctx, query, word).Scan(&w.ID, &w.Word)
 
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
-			switch pgErr.Code {
-			case pgerrcode.UniqueViolation:
-				return Word{}, fmt.Errorf("Store.create %q: %w", word, apperr.Wrap(err, apperr.Conflict, "word already exists"))
-			}
+		if column, ok := db.UniqueViolation(err); ok {
+			return Word{}, fmt.Errorf("Store.create %q: %w", word, conflictErr(err, column))
 		}
 		return Word{}, fmt.Errorf("Store.create %q: %w", word, err)
 	}
@@ -83,14 +79,10 @@ func (s *Store) update(ctx context.Context, id uuid.UUID, word string) (Word, er
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, apperr.Wrap(err, apperr.NotFound, "word not found"))
+			return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, notFoundErr(err))
 		}
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
-			switch pgErr.Code {
-			case pgerrcode.UniqueViolation:
-				return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, apperr.Wrap(err, apperr.Conflict, "word already exists"))
-			}
+		if column, ok := db.UniqueViolation(err); ok {
+			return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, conflictErr(err, column))
 		}
 		return Word{}, fmt.Errorf("Store.update %s to %q: %w", id, word, err)
 	}
@@ -118,11 +110,27 @@ func (s *Store) delete(ctx context.Context, word string) error {
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("Store.delete %q: %w", word, apperr.Wrap(err, apperr.NotFound, "word not found"))
+			return fmt.Errorf("Store.delete %q: %w", word, notFoundErr(err))
 		}
 
 		return fmt.Errorf("Store.delete %q: %w", word, err)
 	}
 
 	return nil
+}
+
+func notFoundErr(err error) error {
+	return apperr.Wrap(err, apperr.NotFound, "word not found")
+}
+
+func conflictErr(err error, column string) error {
+	if column == "" {
+		return apperr.Wrap(err, apperr.Conflict, "word already exists")
+	}
+
+	return apperr.Wrap(err, apperr.Conflict, "word already exists", apperr.Violation{
+		Field:   column,
+		Code:    apperr.ViolationTaken,
+		Message: "is already taken",
+	})
 }
