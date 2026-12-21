@@ -1,33 +1,30 @@
-export const http = (() => {
-  return {
-    statusInternalServerError: {
-      code: 500,
-      name: "internal-server-error",
-    },
-    statusConflict: {
-      code: 409,
-      name: "conflict",
-    },
-    statusNotFound: {
-      code: 404,
-      name: "not-found",
-    },
-  };
-})();
+export const StatusNoContent = 204;
+export const StatusNotFound = 404;
+export const StatusConflict = 409;
+export const StatusInternalServerError = 500;
 
-const toStatus = (statusCode: number) => {
-  return Object.entries(http).find(([_key, { code }]) => code === statusCode)?.[1];
+export const statusText = (code: number) => {
+  switch (code) {
+    case StatusNoContent:
+      return "No Content";
+    case StatusNotFound:
+      return "Not Found";
+    case StatusConflict:
+      return "Conflict";
+    case StatusInternalServerError:
+      return "Internal Server Error";
+    default:
+      return "";
+  }
 };
 
 export class HTTPError extends Error {
   statusCode: number;
 
   constructor(statusCode: number, options?: { cause: unknown }) {
-    const { code, name } = toStatus(statusCode) ?? { code: statusCode, name: "unknown" };
+    super(statusText(statusCode), { ...options });
 
-    super(name, { ...options });
-
-    this.statusCode = code;
+    this.statusCode = statusCode;
     this.name = "HTTPError";
   }
 }

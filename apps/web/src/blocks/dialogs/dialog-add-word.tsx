@@ -17,7 +17,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { type UseFormReturn } from "react-hook-form";
 import { formSchema, WordForm } from "../forms/word-form";
-import { http, HTTPError } from "#/utils/http";
+import { HTTPError, StatusConflict } from "#/utils/http";
 
 interface DialogAddWordProps {
   open?: boolean;
@@ -53,7 +53,7 @@ export function DialogAddWord({ open, onOpenChange }: DialogAddWordProps) {
         onError: (error) => {
           if (error instanceof HTTPError) {
             switch (error.statusCode) {
-              case http.statusConflict.code:
+              case StatusConflict:
                 form.setError("word", {
                   message: "Word already taken.",
                 });
